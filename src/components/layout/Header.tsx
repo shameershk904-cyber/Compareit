@@ -125,6 +125,25 @@ export function Header() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Keep sticky page chrome (e.g. filters sidebar) clear of the header + nav bar
+  useEffect(() => {
+    const root = document.documentElement;
+    const gapPx = 16;
+
+    const syncStickyOffset = () => {
+      const headerEl = document.querySelector(".site-header") as HTMLElement | null;
+      const headerHeight = headerEl?.offsetHeight ?? 112;
+      const offset = isHeaderHidden ? gapPx : headerHeight + gapPx;
+      root.style.setProperty("--site-header-sticky-top", `${offset}px`);
+    };
+
+    syncStickyOffset();
+    window.addEventListener("resize", syncStickyOffset);
+    return () => {
+      window.removeEventListener("resize", syncStickyOffset);
+    };
+  }, [isHeaderHidden]);
+
   // Keep header visible while the mobile drawer is open
   useEffect(() => {
     if (isMobileMenuOpen) {
@@ -254,6 +273,7 @@ export function Header() {
       window.history.replaceState(null, "", url);
     }
     
+    // Log only on intentional submit (Enter / search button) — not on keystrokes
     if (trimmed.length >= 2) {
       try {
         const sid = typeof window !== "undefined" ? window.sessionStorage?.getItem("compareit_session_id") : null;
@@ -288,6 +308,7 @@ export function Header() {
     }
     
     debounceTimerRef.current = setTimeout(() => {
+      // Update URL only — do not log keystrokes (inflates Search Intelligence)
       if (typeof window !== "undefined") {
         const currentParams = new URLSearchParams(window.location.search);
         if (val.trim()) {
@@ -298,18 +319,6 @@ export function Header() {
         const search = currentParams.toString();
         const url = search ? `/?${search}` : "/";
         window.history.replaceState(null, "", url);
-      }
-      
-      if (val.trim().length >= 2) {
-        try {
-          const sid = typeof window !== "undefined" ? window.sessionStorage?.getItem("compareit_session_id") : null;
-          fetch("/api/search/log", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ query: val.trim(), sessionId: sid }),
-            keepalive: true,
-          }).catch(() => {});
-        } catch {}
       }
     }, 250);
   };

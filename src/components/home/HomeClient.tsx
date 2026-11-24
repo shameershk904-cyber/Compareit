@@ -1,15 +1,21 @@
 "use client";
 
-import { useState, useEffect, useMemo, Suspense } from "react";
+import { useState, useEffect, useMemo, Suspense, type CSSProperties } from "react";
 import Link from "next/link";
 import { type Phone } from "@/types";
 import { PhoneCard } from "./PhoneCard";
-import { formatPKR, getSupabaseImageUrl } from "@/lib/utils";
+import { getSupabaseImageUrl } from "@/lib/utils";
 import Image from "next/image";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AdvisorResults } from "./AdvisorResults";
 import { matchPhoneSearch } from "@/lib/search";
 import { ScaleIcon } from "@/components/shared/ScaleIcon";
+import { Banner } from "@/components/shared/Banner";
+import {
+  PRICE_RANGES,
+  DEFAULT_MAX_PRICE,
+  type PriceRangeId,
+} from "@/lib/priceRanges";
 
 const BRAND_POPULARITY_RANK: Record<string, number> = {
   Samsung: 100,
@@ -49,6 +55,7 @@ export function HomeClient({ initialPhones }: HomeClientProps) {
 }
 
 function HomeClientInner({ initialPhones }: HomeClientProps) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") || "");
 
@@ -88,10 +95,11 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
     }
   }, [searchParams]);
 
-  const [maxPrice, setMaxPrice] = useState(600000);
+  const [minPrice, setMinPrice] = useState(0);
+  const [maxPrice, setMaxPrice] = useState(DEFAULT_MAX_PRICE);
+  const [selectedPriceRange, setSelectedPriceRange] = useState<PriceRangeId | null>(null);
   const [selectedBrands, setSelectedBrands] = useState<Set<string>>(new Set());
   const [compareList, setCompareList] = useState<string[]>([]);
-  const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(24);
   const [ram, setRam] = useState("all");
   const [battery, setBattery] = useState("all");
@@ -99,11 +107,46 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
   const [sortBy, setSortBy] = useState("popularity");
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
 
-  const activeFilterCount = (maxPrice < 600000 ? 1 : 0) +
+  const hasPriceFilter = minPrice > 0 || maxPrice < DEFAULT_MAX_PRICE;
+
+  const activeFilterCount = (hasPriceFilter ? 1 : 0) +
     selectedBrands.size +
     (ram !== "all" ? 1 : 0) +
     (battery !== "all" ? 1 : 0) +
     (charging !== "all" ? 1 : 0);
+
+  const applyPriceCeiling = (ceiling: number) => {
+    setMinPrice(0);
+    setMaxPrice(ceiling);
+    setSelectedPriceRange(null);
+    setVisibleCount(24);
+  };
+
+  const applyPriceRange = (id: PriceRangeId) => {
+    const range = PRICE_RANGES.find((r) => r.id === id);
+    if (!range) return;
+    if (selectedPriceRange === id) {
+      setMinPrice(0);
+      setMaxPrice(DEFAULT_MAX_PRICE);
+      setSelectedPriceRange(null);
+    } else {
+      setMinPrice(range.min);
+      setMaxPrice(range.max);
+      setSelectedPriceRange(id);
+    }
+    setVisibleCount(24);
+  };
+
+  const resetAllFilters = () => {
+    setMinPrice(0);
+    setMaxPrice(DEFAULT_MAX_PRICE);
+    setSelectedPriceRange(null);
+    setSelectedBrands(new Set());
+    setRam("all");
+    setBattery("all");
+    setCharging("all");
+    setVisibleCount(24);
+  };
 
   const [advisorMinBudget, setAdvisorMinBudget] = useState(35000);
   const [advisorMaxBudget, setAdvisorMaxBudget] = useState(75000);
@@ -214,17 +257,14 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
     }, 100);
   };
 
-  const toggleCompareTwo = (id1: string, id2: string) => {
-    setCompareList(prev => {
-      let next = [...prev];
-      if (!next.includes(id1)) next.push(id1);
-      if (!next.includes(id2)) next.push(id2);
-      if (next.length > 3) {
-        next = next.slice(next.length - 3);
-      }
-      return next;
-    });
-    setIsCompareModalOpen(true);
+  const compareTwo = (id1: string, id2: string) => {
+    const slugs = [id1, id2]
+      .map((id) => initialPhones.find((p) => p.id === id)?.slug)
+      .filter((slug): slug is string => Boolean(slug));
+
+    if (slugs.length >= 2) {
+      router.push(`/compare?phones=${slugs.join(",")}&from=/`);
+    }
   };
 
   const toggleCompare = (id: string) => {
@@ -264,9 +304,10 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
       ? phone.lowest_verified_price
       : (phone.price_pkr && phone.price_pkr > 0 ? phone.price_pkr : 0);
 
-    // If user filtered by a budget ceiling (maxPrice < 500000) and hasn't explicitly searched for this phone, exclude unpriced/discontinued phones
-    if (maxPrice < 500000 && !query.trim() && price === 0) continue;
+    // If user filtered by budget / price range and hasn't searched, exclude unpriced phones
+    if (hasPriceFilter && !query.trim() && price === 0) continue;
     if (price > maxPrice) continue;
+    if (minPrice > 0 && (price === 0 || price < minPrice)) continue;
     if (selectedBrands.size > 0 && !selectedBrands.has(phone.brand)) continue;
     if (ram !== "all" && phone.memory.ram_gb < parseInt(ram, 10)) continue;
     if (battery !== "all" && phone.battery.capacity_mah < parseInt(battery, 10)) continue;
@@ -349,7 +390,7 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
   const comparePhones = compareList.map(id => initialPhones.find(p => p.id === id)).filter(Boolean) as Phone[];
 
   return (
-    <div id="catalog-view" className="view-container">
+    <div id="catalog-view" className="w-full max-w-[100vw] overflow-x-clip">
       {/* SMART RECOMMENDATION ADVISOR WIDGET */}
       <section id="smart-advisor-section" className="advisor-section">
         <div className="container advisor-layout-grid">
@@ -368,7 +409,7 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
                   {advisorMinBudget === 0 ? 'Under 35k' : advisorMinBudget === 35000 ? '35k - 75k' : advisorMinBudget === 75000 ? '75k - 130k' : '130k+'} PKR
                 </span>
                 <span className={`step-tag ${!advisorCollapsed ? 'hidden' : ''}`} id="selected-priority-tag">
-                  {advisorPriority === 'balanced' ? 'Best All-Rounder' : advisorPriority === 'camera' ? 'Camera & Video' : advisorPriority === 'gaming' ? 'Gaming 90fps' : 'Battery & Fast Charge'}
+                  {advisorPriority === 'balanced' ? 'Balanced' : advisorPriority === 'camera' ? 'Camera' : advisorPriority === 'gaming' ? 'Gaming' : 'Battery'}
                 </span>
                 <button 
                   id="toggle-advisor-btn" 
@@ -415,19 +456,19 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
                 <div className="advisor-pill-group" id="advisor-priority-cards">
                   <button type="button" className={`adv-card-tile ${advisorPriority === 'balanced' ? 'active' : ''}`} onClick={() => setAdvisorPriority('balanced')}>
                     <span className="adv-tile-icon"><ScaleIcon size={22} color="#f47820" /></span>
-                    <span className="adv-tile-name">All-Rounder</span>
+                    <span className="adv-tile-name">Balanced</span>
                   </button>
                   <button type="button" className={`adv-card-tile ${advisorPriority === 'camera' ? 'active' : ''}`} onClick={() => setAdvisorPriority('camera')}>
                     <span className="adv-tile-icon">📸</span>
-                    <span className="adv-tile-name">Camera & Video</span>
+                    <span className="adv-tile-name">Camera</span>
                   </button>
                   <button type="button" className={`adv-card-tile ${advisorPriority === 'gaming' ? 'active' : ''}`} onClick={() => setAdvisorPriority('gaming')}>
                     <span className="adv-tile-icon">🎮</span>
-                    <span className="adv-tile-name">Gaming 90fps</span>
+                    <span className="adv-tile-name">Gaming</span>
                   </button>
                   <button type="button" className={`adv-card-tile ${advisorPriority === 'battery' ? 'active' : ''}`} onClick={() => setAdvisorPriority('battery')}>
                     <span className="adv-tile-icon">🔋</span>
-                    <span className="adv-tile-name">Battery & Fast Charge</span>
+                    <span className="adv-tile-name">Battery</span>
                   </button>
                 </div>
               </div>
@@ -436,7 +477,7 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
               <div className="advisor-action-strip">
                 <div className="advisor-summary-badge">
                   <span className="summary-icon">✨</span>
-                  <span id="advisor-summary-text">Ready to Compare: <strong>{advisorMinBudget === 0 ? 'Under 35k' : advisorMinBudget === 35000 ? '35k - 75k' : advisorMinBudget === 75000 ? '75k - 130k' : '130k+'} PKR</strong> • <strong>{advisorPriority === 'balanced' ? 'Best All-Rounder' : advisorPriority === 'camera' ? 'Camera & Content' : advisorPriority === 'gaming' ? 'Gaming & PUBG 90fps' : 'Battery & Fast Charge'}</strong></span>
+                  <span id="advisor-summary-text">Ready to Compare: <strong>{advisorMinBudget === 0 ? 'Under 35k' : advisorMinBudget === 35000 ? '35k - 75k' : advisorMinBudget === 75000 ? '75k - 130k' : '130k+'} PKR</strong> • <strong>{advisorPriority === 'balanced' ? 'Balanced' : advisorPriority === 'camera' ? 'Camera' : advisorPriority === 'gaming' ? 'Gaming' : 'Battery'}</strong></span>
                 </div>
                 <button id="run-advisor-btn" className="advisor-cta-btn" type="button" onClick={runSmartAdvisor}>
                   <span>Find My Best Phone & Rivals</span>
@@ -446,16 +487,14 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
             </div>
           </div>
 
-          {/* RIGHT SIDE BANNER */}
+          {/* RIGHT SIDE BANNER — managed via Admin → Banner Manager (SIDEBAR placement) */}
           <div className="advisor-banner-ad">
             <div className="banner-placeholder">
-              <Image 
-                src={getSupabaseImageUrl("banner.jpg")} 
-                alt="Advertisement Banner" 
+              <Banner
+                placement="SIDEBAR"
                 className="banner-image"
-                width={300}
-                height={600}
-                unoptimized
+                fallbackSrc={getSupabaseImageUrl("banner.jpg")}
+                fallbackAlt="Advertisement Banner"
               />
             </div>
           </div>
@@ -475,7 +514,7 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
             budgetLabel={advisorResults.budgetLabel}
             onClose={() => setAdvisorResults(null)} 
             onToggleCompare={toggleCompare} 
-            onCompareTwo={toggleCompareTwo} 
+            onCompareTwo={compareTwo} 
           />
         </section>
       )}
@@ -485,10 +524,10 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
         <div className="container quick-nav-inner">
           <div className="quick-title">Quick Budget:</div>
           <div className="quick-pills">
-            <button className={`quick-pill ${maxPrice === 600000 ? 'active' : ''}`} onClick={() => setMaxPrice(600000)}>All Phones</button>
-            <button className={`quick-pill ${maxPrice === 30000 ? 'active' : ''}`} onClick={() => setMaxPrice(30000)}>Under 30k</button>
-            <button className={`quick-pill ${maxPrice === 60000 ? 'active' : ''}`} onClick={() => setMaxPrice(60000)}>Under 60k</button>
-            <button className={`quick-pill ${maxPrice === 120000 ? 'active' : ''}`} onClick={() => setMaxPrice(120000)}>Under 120k</button>
+            <button className={`quick-pill ${!hasPriceFilter ? 'active' : ''}`} onClick={() => applyPriceCeiling(DEFAULT_MAX_PRICE)}>All Phones</button>
+            <button className={`quick-pill ${!selectedPriceRange && maxPrice === 30000 ? 'active' : ''}`} onClick={() => applyPriceCeiling(30000)}>Under 30k</button>
+            <button className={`quick-pill ${!selectedPriceRange && maxPrice === 60000 ? 'active' : ''}`} onClick={() => applyPriceCeiling(60000)}>Under 60k</button>
+            <button className={`quick-pill ${!selectedPriceRange && maxPrice === 120000 ? 'active' : ''}`} onClick={() => applyPriceCeiling(120000)}>Under 120k</button>
           </div>
         </div>
       </section>
@@ -510,13 +549,7 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
               {activeFilterCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setMaxPrice(600000);
-                    setSelectedBrands(new Set());
-                    setRam("all");
-                    setBattery("all");
-                    setCharging("all");
-                  }}
+                  onClick={resetAllFilters}
                   className="mobile-filters-reset"
                 >
                   Reset
@@ -537,16 +570,42 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
           <aside className={`filters-sidebar ${isMobileFiltersOpen ? 'mobile-open' : 'mobile-collapsed'}`}>
             <div className="filters-header">
               <h3>Filters & Range</h3>
-              <button className="btn-link" onClick={() => { setMaxPrice(600000); setSelectedBrands(new Set()); setRam("all"); setBattery("all"); setCharging("all"); }}>Reset All</button>
+              <button className="btn-link" onClick={resetAllFilters}>Reset All</button>
             </div>
 
             <div className="filter-group">
               <label className="filter-label">
                 <span>Budget (PKR)</span>
-                <span className="filter-val-badge">Max: Rs. {maxPrice.toLocaleString()}</span>
+                <span className="filter-val-badge">
+                  {selectedPriceRange && minPrice > 0
+                    ? `Rs. ${minPrice.toLocaleString()} – ${maxPrice.toLocaleString()}`
+                    : `Max: Rs. ${maxPrice.toLocaleString()}`}
+                </span>
               </label>
               <div className="slider-container">
-                <input type="range" min="2000" max="600000" step="1000" value={maxPrice} onChange={(e) => setMaxPrice(Number(e.target.value))} />
+                <input
+                  type="range"
+                  className="budget-slider"
+                  min="2000"
+                  max="600000"
+                  step="1000"
+                  value={maxPrice}
+                  style={
+                    {
+                      "--slider-progress": `${((maxPrice - 2000) / (600000 - 2000)) * 100}%`,
+                    } as CSSProperties
+                  }
+                  onChange={(e) => {
+                    setMinPrice(0);
+                    setSelectedPriceRange(null);
+                    setMaxPrice(Number(e.target.value));
+                  }}
+                  aria-label="Maximum budget in PKR"
+                />
+                <div className="slider-ticks">
+                  <span>Rs. 2k</span>
+                  <span>Rs. 600k</span>
+                </div>
               </div>
             </div>
 
@@ -558,6 +617,33 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
                     <input type="checkbox" checked={selectedBrands.has(brand)} onChange={() => toggleBrand(brand)} />
                     <span>{brand}</span>
                   </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="filter-group">
+              <label className="filter-label">
+                <span>Search By Prices</span>
+                {selectedPriceRange && (
+                  <button
+                    type="button"
+                    onClick={() => applyPriceCeiling(DEFAULT_MAX_PRICE)}
+                    className="border-0 bg-transparent p-0 text-[11px] text-[#f47820] hover:underline font-semibold cursor-pointer appearance-none"
+                  >
+                    Clear
+                  </button>
+                )}
+              </label>
+              <div className="price-range-list">
+                {PRICE_RANGES.map((range) => (
+                  <button
+                    key={range.id}
+                    type="button"
+                    className={`price-range-btn ${selectedPriceRange === range.id ? "active" : ""}`}
+                    onClick={() => applyPriceRange(range.id)}
+                  >
+                    {range.label}
+                  </button>
                 ))}
               </div>
             </div>
@@ -642,7 +728,7 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
                 <div className="empty-icon">🔍</div>
                 <h3>No smartphones match your exact filters</h3>
                 <p>Try widening your budget range or clearing specific filters like RAM or PTA status.</p>
-                <button className="primary-btn" onClick={() => setMaxPrice(600000)}>Reset All Filters</button>
+                <button className="primary-btn" onClick={resetAllFilters}>Reset All Filters</button>
               </div>
             )}
           </section>
@@ -689,129 +775,6 @@ function HomeClientInner({ initialPhones }: HomeClientProps) {
         </div>
       )}
 
-      {/* MODAL: SIDE BY SIDE COMPARISON */}
-      {isCompareModalOpen && compareList.length > 0 && (
-        <div id="compare-modal" className="modal-backdrop">
-          <div className="modal-dialog compare-dialog">
-            <div className="modal-header">
-              <h2>Side-by-Side Comparison</h2>
-              <button id="close-compare-modal-btn" className="modal-close-btn" onClick={() => setIsCompareModalOpen(false)}>✕</button>
-            </div>
-            <div className="modal-body">
-              <div className="compare-table-wrapper" id="compare-table-container">
-                <div className="comp-table-wrapper">
-                  <table className="comp-data-table">
-                    <thead>
-                      <tr>
-                        <th className="comp-label-col empty"></th>
-                        {comparePhones.map(p => {
-                          const isComingSoon = p.release_date && (p.release_date.toLowerCase().includes('exp') || p.release_date.includes('2027') || p.release_date.includes('2028'));
-                          return (
-                            <th className="comp-item-col" key={p.id}>
-                              <button className="remove-comp-btn" onClick={() => toggleCompare(p.id)} title="Remove">✕</button>
-                              <div className="comp-img-wrapper">
-                                <Image src={getSupabaseImageUrl(p.image || (p.images && p.images[0]) || '')} alt={`${p.brand} ${p.model}`} width={100} height={100} unoptimized />
-                              </div>
-                              <div className="comp-title-area">
-                                <span className="comp-brand">{p.brand}</span>
-                                <h3 className="comp-model">{p.model}</h3>
-                                {isComingSoon && <span className="badge-trending" style={{ background: '#000', color: '#fff', display: 'inline-block', marginTop: '0.25rem' }}>Coming Soon</span>}
-                              </div>
-                              <div className="comp-price-highlight">
-                                <span className="comp-price-label">Lowest Price</span>
-                                <div className="comp-price-val">{(p.lowest_verified_price ?? 0) > 0 ? formatPKR(p.lowest_verified_price!) : 'N/A'}</div>
-                              </div>
-                            </th>
-                          );
-                        })}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className="comp-section-row"><td colSpan={comparePhones.length + 1} className="comp-section-title">📱 Display & Design</td></tr>
-                      <tr>
-                        <td className="comp-label-col">Screen Size</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}><strong>{p.display?.size}&quot;</strong></td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">Panel Type</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}>{p.display?.type || 'N/A'}</td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">Resolution</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}>{p.display?.resolution || 'N/A'}</td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">Protection</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}>{p.display?.protection || 'N/A'}</td>)}
-                      </tr>
-
-                      <tr className="comp-section-row"><td colSpan={comparePhones.length + 1} className="comp-section-title">⚡ Performance & Core</td></tr>
-                      <tr>
-                        <td className="comp-label-col">Processor (SoC)</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}><strong>{p.platform?.chipset || 'N/A'}</strong></td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">RAM</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}><strong>{p.memory?.ram_gb} GB</strong></td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">Internal Storage</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}><strong>{p.memory?.storage_gb} GB</strong></td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">AnTuTu Score</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}>{p.platform?.antutu_score ? `~${p.platform.antutu_score.toLocaleString()} pts` : 'N/A'}</td>)}
-                      </tr>
-
-                      <tr className="comp-section-row"><td colSpan={comparePhones.length + 1} className="comp-section-title">📸 Cameras</td></tr>
-                      <tr>
-                        <td className="comp-label-col">Main Camera</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}><strong>{p.camera?.main_mp} MP</strong> <br/><span className="comp-subtext">{p.camera?.setup || ''}</span></td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">Selfie Camera</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}>{p.camera?.selfie_mp} MP</td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">Video Recording</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}>{p.camera?.video || 'N/A'}</td>)}
-                      </tr>
-
-                      <tr className="comp-section-row"><td colSpan={comparePhones.length + 1} className="comp-section-title">🔋 Battery & Charging</td></tr>
-                      <tr>
-                        <td className="comp-label-col">Capacity</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}><strong>{p.battery?.capacity_mah} mAh</strong></td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">Fast Charging</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}>{p.battery?.charging_watt ? `${p.battery.charging_watt}W` : 'N/A'}</td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">Wireless Charging</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}>{p.battery?.wireless_charging ? '✅ Yes' : '❌ No'}</td>)}
-                      </tr>
-
-                      <tr className="comp-section-row"><td colSpan={comparePhones.length + 1} className="comp-section-title">📦 Connectivity & Taxes</td></tr>
-                      <tr>
-                        <td className="comp-label-col">5G Support</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}>{p.connectivity?.five_g ? '✅ 5G Supported' : '❌ 4G Only'}</td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">PTA Tax (Passport)</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}><strong>{formatPKR(p.pta_tax?.passport || 0)}</strong></td>)}
-                      </tr>
-                      <tr>
-                        <td className="comp-label-col">PTA Tax (CNIC)</td>
-                        {comparePhones.map(p => <td className="comp-item-val" key={p.id}><strong>{formatPKR(p.pta_tax?.cnic || 0)}</strong></td>)}
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

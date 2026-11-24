@@ -106,7 +106,8 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  /* clip keeps horizontal overflow hidden without breaking position:sticky */
+  overflow-x: clip;
 }
 
 a {
@@ -140,10 +141,14 @@ button {
   background: #a1a1aa;
 }
 
-.container {
+.container,
+.view-container {
+  width: 100%;
   max-width: 1340px;
   margin: 0 auto;
   padding: 0 clamp(1rem, 3.5vw, 1.75rem);
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .hidden {
@@ -1054,10 +1059,10 @@ html.mobile-nav-open body {
 }
 
 .adv-card-tile.active {
-  background: #000000;
-  color: #ffffff;
-  border-color: #000000;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  background: #ffffff;
+  color: #222222;
+  border-color: var(--accent-orange);
+  box-shadow: none;
 }
 
 .adv-tile-icon {
@@ -1080,8 +1085,8 @@ html.mobile-nav-open body {
 }
 
 .adv-card-tile.active .adv-tile-badge-inline {
-  background: #ffffff;
-  color: #000000;
+  background: var(--accent-orange-light);
+  color: var(--accent-orange);
 }
 
 /* Action Strip */
@@ -1437,7 +1442,7 @@ html.mobile-nav-open body {
 
 .rec-winner-card .spec-matrix {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.55rem;
   margin: 0.35rem 0 0.5rem;
 }
@@ -1453,10 +1458,24 @@ html.mobile-nav-open body {
   display: flex;
   align-items: center;
   gap: 0.45rem;
+  /* Winner card should show full specs — never clip on mid-size phones */
+  overflow: visible;
+  white-space: normal;
+  min-width: 0;
 }
 
 .rec-winner-card .spec-cell::after {
-  background: linear-gradient(to right, transparent, #f8fafc);
+  display: none;
+}
+
+.rec-winner-card .spec-text-track {
+  overflow: visible;
+}
+
+.rec-winner-card .spec-text-inner {
+  white-space: normal !important;
+  word-break: break-word;
+  line-height: 1.25;
 }
 
 .rec-winner-card .spec-cell.is-scrolling {
@@ -1643,7 +1662,11 @@ html.mobile-nav-open body {
    MAIN CATALOG LAYOUT (2 COLUMNS: SIDEBAR + PRODUCTS)
    ========================================================================== */
 .main-content {
-  padding: 2.25rem 1.5rem 5rem;
+  padding-top: 2.25rem;
+  padding-bottom: 5rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .app-layout {
@@ -1652,6 +1675,7 @@ html.mobile-nav-open body {
   gap: 2rem;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
 }
 
 /* --- FILTERS SIDEBAR --- */
@@ -1661,9 +1685,26 @@ html.mobile-nav-open body {
   border-radius: 20px;
   padding: 1.5rem;
   height: fit-content;
+  align-self: start;
   position: sticky;
-  top: 90px;
+  /* --site-header-sticky-top is set by Header (logo + nav, or small gap when header is hidden) */
+  top: var(--site-header-sticky-top, 128px);
+  max-height: calc(100vh - var(--site-header-sticky-top, 128px) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   box-shadow: var(--shadow-card);
+  transition: top 0.28s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 20;
+}
+
+.filters-sidebar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.filters-sidebar::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+  border-radius: 3px;
 }
 
 .filters-header {
@@ -1719,6 +1760,7 @@ html.mobile-nav-open body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .filter-val-badge {
@@ -1726,46 +1768,127 @@ html.mobile-nav-open body {
   color: #000000;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  text-align: right;
+  letter-spacing: 0.02em;
 }
 
 /* Budget Range Slider */
 .slider-container {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.35rem;
   margin-bottom: 0.85rem;
 }
 
-#budget-slider {
+.budget-slider {
+  --slider-progress: 0%;
+  --track-h: 4px;
+  --thumb-size: 18px;
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  -webkit-appearance: none;
-  height: 5px;
-  border-radius: 3px;
-  background: #e4e4e7;
+  height: 28px;
+  background: transparent;
   outline: none;
-}
-
-#budget-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--accent-orange);
   cursor: pointer;
-  box-shadow: 0 0 6px rgba(244, 120, 32, 0.4);
-  border: 2px solid #ffffff;
-  transition: transform 0.15s;
+  margin: 0;
+  padding: 0;
 }
 
-#budget-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.18);
+.budget-slider:focus-visible {
+  outline: 2px solid rgba(244, 120, 32, 0.35);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* WebKit / Blink track — keep fill on the track, not the input box */
+.budget-slider::-webkit-slider-runnable-track {
+  height: var(--track-h);
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent-orange) 0%,
+    var(--accent-orange) var(--slider-progress),
+    #e5e7eb var(--slider-progress),
+    #e5e7eb 100%
+  );
+}
+
+.budget-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  margin-top: calc((var(--track-h) - var(--thumb-size)) / 2);
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--accent-orange);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 2px 8px rgba(244, 120, 32, 0.28);
+  cursor: grab;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.budget-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.1),
+    0 3px 12px rgba(244, 120, 32, 0.4);
+}
+
+.budget-slider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.05);
+  background: #fff8f2;
+}
+
+/* Firefox */
+.budget-slider::-moz-range-track {
+  height: var(--track-h);
+  border-radius: 999px;
+  background: #e5e7eb;
+  border: none;
+}
+
+.budget-slider::-moz-range-progress {
+  height: var(--track-h);
+  border-radius: 999px;
+  background: var(--accent-orange);
+  border: none;
+}
+
+.budget-slider::-moz-range-thumb {
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--accent-orange);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 2px 8px rgba(244, 120, 32, 0.28);
+  cursor: grab;
+}
+
+.budget-slider::-moz-range-thumb:hover {
+  transform: scale(1.1);
+}
+
+.budget-slider::-moz-range-thumb:active {
+  cursor: grabbing;
+  background: #fff8f2;
 }
 
 .slider-ticks {
   display: flex;
   justify-content: space-between;
   font-size: 0.68rem;
+  font-weight: 600;
   color: var(--text-muted);
+  letter-spacing: 0.01em;
+  padding: 0 2px;
+  margin-top: -2px;
 }
 
 .price-inputs {
@@ -1923,6 +2046,45 @@ html.mobile-nav-open body {
   border: 1px solid var(--border-subtle);
 }
 
+/* Search By Prices — full-width discrete bands */
+.price-range-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.price-range-btn {
+  width: 100%;
+  text-align: center;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 0.55rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-medium, #d4d4d8);
+  background: #ffffff;
+  color: var(--text-primary, #18181b);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s, transform 0.1s;
+}
+
+.price-range-btn:hover {
+  border-color: #a1a1aa;
+  background: #fafafa;
+}
+
+.price-range-btn.active {
+  background: #ffffff;
+  border-color: var(--accent-orange, #f47820);
+  color: var(--accent-orange, #f47820);
+  box-shadow: none;
+}
+
+.price-range-btn:active {
+  transform: scale(0.99);
+}
+
 /* Spec Pills (RAM, Battery, Charging) */
 .spec-pills {
   display: flex;
@@ -1932,7 +2094,7 @@ html.mobile-nav-open body {
 
 .spec-pill {
   background: #ffffff;
-  border: 1px solid var(--border-medium);
+  border: 1px solid var(--border-medium, #d4d4d8);
   color: var(--text-secondary);
   font-family: inherit;
   font-size: 0.76rem;
@@ -1940,19 +2102,19 @@ html.mobile-nav-open body {
   padding: 0.35rem 0.75rem;
   border-radius: var(--radius-full);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
 
 .spec-pill:hover {
-  background: #f4f4f6;
-  border-color: #000000;
-  color: #000000;
+  background: #fafafa;
+  border-color: #a1a1aa;
+  color: var(--text-primary, #18181b);
 }
 
 .spec-pill.active {
-  background: #000000;
-  color: #ffffff;
-  border-color: #000000;
+  background: #ffffff;
+  color: var(--accent-orange, #f47820);
+  border-color: var(--accent-orange, #f47820);
   font-weight: 600;
 }
 
@@ -2014,6 +2176,35 @@ html.mobile-nav-open body {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.catalog-brand-scroll {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  padding-bottom: 0.625rem;
+  margin-bottom: 0.75rem;
+  scrollbar-width: none;
+}
+
+.catalog-brand-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.catalog-brand-scroll > * {
+  flex: 0 0 auto;
 }
 
 .products-toolbar {
@@ -3622,7 +3813,8 @@ body.modal-open > *:not(.modal-backdrop) {
   display: none !important;
 }
 
-.filter-label {
+.tax-calc-dialog .filter-label,
+.calc-view .filter-label {
   font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -4074,15 +4266,38 @@ body.modal-open > *:not(.modal-backdrop) {
 @media (max-width: 1024px) {
   .app-layout {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.85rem;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .main-content.container,
+  .main-content {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: clip;
+    padding-left: clamp(0.75rem, 3.5vw, 1rem);
+    padding-right: clamp(0.75rem, 3.5vw, 1rem);
+  }
+  .mobile-filters-bar {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
   }
   .phones-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
   .filters-sidebar {
     position: static;
+    max-height: none;
+    overflow-y: visible;
   }
   .filters-sidebar.mobile-collapsed {
     display: none !important;
@@ -4126,13 +4341,17 @@ body.modal-open > *:not(.modal-backdrop) {
     grid-template-columns: 1fr 1fr;
   }
   .main-content {
-    padding: 1.25rem 0 4.5rem;
+    padding-top: 1.25rem;
+    padding-bottom: 4.5rem;
   }
   .products-toolbar {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.65rem;
     align-items: start;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
   .toolbar-sort {
     display: flex;
@@ -4297,6 +4516,14 @@ body.modal-open > *:not(.modal-backdrop) {
     width: 100%;
     justify-content: center;
   }
+  .rec-winner-card {
+    padding: 1rem;
+  }
+  .rec-winner-card .spec-cell {
+    font-size: 0.72rem;
+    padding: 5px 7px;
+    gap: 0.3rem;
+  }
   .card-top {
     height: 140px;
     padding: 0.65rem 0.5rem;
@@ -4322,6 +4549,9 @@ body.modal-open > *:not(.modal-backdrop) {
   .price-lowest-badge,
   .price-sub {
     font-size: 0.65rem;
+  }
+  .phone-card .hide-on-mobile {
+    display: none !important;
   }
   .spec-matrix {
     gap: 0.3rem;
@@ -4349,7 +4579,8 @@ body.modal-open > *:not(.modal-backdrop) {
     gap: 0.9rem;
   }
   .main-content {
-    padding: 1rem 0 5rem;
+    padding-top: 1rem;
+    padding-bottom: 5rem;
   }
   .advisor-section .container,
   .advisor-card-compact {
@@ -4854,19 +5085,39 @@ body.modal-open > *:not(.modal-backdrop) {
 }
 
 /* ==========================================================================
+<<<<<<< HEAD
    MOBILE PHONE GRID — final override (must stay last)
    Forces 2 columns on phone viewports used by iPhone / Galaxy A-series.
    ========================================================================== */
 @media (max-width: 1024px) {
+=======
+   MOBILE CATALOG WIDTH + 2-COL GRID — final override (must stay last)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  html,
+  body {
+    max-width: 100%;
+    /* clip (not hidden) — overflow-x:hidden forces overflow-y:auto and breaks position:sticky on mobile */
+    overflow-x: clip;
+  }
+
+>>>>>>> 05e5a840a2b6413a246d7704f57a8f3c73f89062
   .phones-grid,
   .products-section .phones-grid,
   #products-section .phones-grid,
   #phones-section .phones-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+<<<<<<< HEAD
     gap: 0.6rem !important;
     width: 100% !important;
     max-width: 100% !important;
+=======
+    gap: 0.55rem !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+>>>>>>> 05e5a840a2b6413a246d7704f57a8f3c73f89062
   }
 
   .phones-grid > *,
@@ -4874,5 +5125,39 @@ body.modal-open > *:not(.modal-backdrop) {
     min-width: 0 !important;
     max-width: 100% !important;
   }
+<<<<<<< HEAD
+=======
+
+  .app-layout,
+  .products-section,
+  .catalog-brand-scroll,
+  .mobile-filters-bar,
+  .products-toolbar {
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .quick-nav-inner {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .quick-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+    min-width: 0;
+    scrollbar-width: none;
+  }
+
+  .quick-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .quick-pill {
+    flex: 0 0 auto;
+  }
+>>>>>>> 05e5a840a2b6413a246d7704f57a8f3c73f89062
 }
 

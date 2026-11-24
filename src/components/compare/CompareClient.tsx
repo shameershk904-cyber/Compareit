@@ -90,34 +90,71 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
   const [highlightDiff, setHighlightDiff] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Track scroll direction to seamlessly pin the table header at top: 0 (when site header hides) or top: 56px (when visible)
+  // Pin compare phone bar below the site header (or at top:0 when the site header hides on scroll)
   const [headerVisible, setHeaderVisible] = useState(true);
+  const [siteHeaderHeight, setSiteHeaderHeight] = useState(64);
+  const phoneBarRef = useRef<HTMLDivElement | null>(null);
+  const phoneBarSentinelRef = useRef<HTMLDivElement | null>(null);
+  const [isPhoneBarPinned, setIsPhoneBarPinned] = useState(false);
+  const [phoneBarHeight, setPhoneBarHeight] = useState(0);
 
   useEffect(() => {
-    let lastY = typeof window !== "undefined" ? window.scrollY : 0;
-    let ticking = false;
+    const el = document.querySelector(".site-header");
+    if (!el) return;
 
-    const onScroll = () => {
-      if (ticking) return;
-      ticking = true;
-      window.requestAnimationFrame(() => {
-        const currentY = window.scrollY;
-        const delta = currentY - lastY;
-        if (currentY < 16) {
-          setHeaderVisible(true);
-        } else if (delta > 6 && currentY > 64) {
-          setHeaderVisible(false);
-        } else if (delta < -6) {
-          setHeaderVisible(true);
-        }
-        lastY = currentY;
-        ticking = false;
-      });
+    const sync = () => {
+      setHeaderVisible(!el.classList.contains("is-hidden"));
+      // Use offsetHeight so transform-hidden header still reports true layout height
+      setSiteHeaderHeight(Math.round((el as HTMLElement).offsetHeight) || 64);
     };
 
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    const mo = new MutationObserver(sync);
+    mo.observe(el, { attributes: true, attributeFilter: ["class"] });
+    window.addEventListener("resize", sync);
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+      window.removeEventListener("resize", sync);
+    };
   }, []);
+
+  const stickyTop = headerVisible ? siteHeaderHeight : 0;
+
+  // Mobile Safari often fails position:sticky under overflow ancestors — pin with fixed instead
+  useEffect(() => {
+    if (isDesktop || compareList.length === 0) {
+      setIsPhoneBarPinned(false);
+      return;
+    }
+    const sentinel = phoneBarSentinelRef.current;
+    if (!sentinel) return;
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        setIsPhoneBarPinned(!entry.isIntersecting);
+      },
+      {
+        root: null,
+        threshold: 0,
+        rootMargin: `-${Math.max(stickyTop, 0)}px 0px 0px 0px`,
+      }
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [isDesktop, compareList.length, stickyTop]);
+
+  useEffect(() => {
+    const bar = phoneBarRef.current;
+    if (!bar) return;
+    const update = () => setPhoneBarHeight(Math.round(bar.getBoundingClientRect().height) || 0);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [compareList.length, isDesktop, isPhoneBarPinned]);
 
   // Search state for each slot (0, 1, 2)
   const [slotQueries, setSlotQueries] = useState<string[]>(["", "", ""]);
@@ -441,8 +478,17 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
         {
           label: "Official Brand Warranty",
           getValue: (p) => (
-            <span className="text-gray-800 text-[11px] sm:text-xs whitespace-nowrap">
-              {p.warranty ? `${p.warranty.provider} (${p.warranty.duration_months}M)` : "1-Year Official"}
+            <span className="text-gray-800 text-[11px] sm:text-xs leading-snug break-words hyphens-auto block max-w-full px-0.5">
+              {p.warranty
+                ? (
+                  <>
+                    <span className="block">{p.warranty.provider}</span>
+                    <span className="block text-gray-500 font-medium">
+                      ({p.warranty.duration_months}M)
+                    </span>
+                  </>
+                )
+                : "1-Year Official"}
             </span>
           ),
           getRawValue: (p) => p.warranty?.provider || "Official",
@@ -794,7 +840,7 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
   }, [visibleCompareList, SPEC_SECTIONS]);
 
   return (
-    <div className="w-full max-w-full [overflow-x:clip] bg-[#f8f9fa] min-h-screen text-gray-900 antialiased">
+    <div className="w-full max-w-full bg-[#f8f9fa] min-h-screen text-gray-900 antialiased">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-20 right-6 z-[9999] bg-gray-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-gray-800 flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-top-2 duration-200">
@@ -804,7 +850,7 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
       )}
 
       {/* Main Container */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6 w-full min-w-0 [overflow-x:clip]">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6 w-full min-w-0">
 
         {/* Breadcrumb Navigation */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 w-full min-w-0">
@@ -1046,7 +1092,7 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
                     </div>
 
                     {/* Action buttons */}
-                    <div className="w-full grid grid-cols-2 gap-1.5 text-[10px] sm:text-xs font-semibold">
+                    <div className="w-full grid grid-cols-2 gap-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -1057,13 +1103,13 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
                             setActiveSlotSearch(slotIdx);
                           }
                         }}
-                        className="py-1.5 px-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors text-center font-medium whitespace-nowrap truncate"
+                        className="h-7 sm:h-8 px-1.5 rounded-lg bg-white border border-gray-300 hover:bg-gray-50 text-gray-800 transition-colors text-center text-[10px] sm:text-[11px] font-medium leading-none whitespace-nowrap truncate"
                       >
-                        Switch ⇄
+                        Switch
                       </button>
                       <Link
                         href={`/phone/${phone.slug}#specs`}
-                        className="py-1.5 px-2 rounded-xl bg-black hover:bg-zinc-800 text-white transition-colors text-center font-semibold whitespace-nowrap truncate"
+                        className="h-7 sm:h-8 px-1.5 rounded-lg bg-black hover:bg-zinc-800 text-white transition-colors text-center text-[10px] sm:text-[11px] font-semibold leading-none whitespace-nowrap truncate inline-flex items-center justify-center"
                       >
                         Specs
                       </Link>
@@ -1073,23 +1119,29 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
               ) : (
                 <div
                   key={slotIdx}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
-                    if (!isDesktop) {
+                    // Always open the search sheet/modal — empty slots have no inline search UI
+                    setMobileSearchSlot(slotIdx);
+                    setMobileSearchQuery("");
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
                       setMobileSearchSlot(slotIdx);
                       setMobileSearchQuery("");
-                    } else {
-                      setActiveSlotSearch(slotIdx);
                     }
                   }}
                   className="rounded-2xl p-3 sm:p-5 flex flex-col items-center justify-center text-center bg-white/70 border-2 border-dashed border-gray-300 hover:border-[#ea580c] hover:bg-orange-50/20 transition-all cursor-pointer min-h-[220px] sm:min-h-[280px] group shadow-2xs"
                 >
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-orange-50 text-[#ea580c] flex items-center justify-center mb-2 sm:mb-3 border border-orange-100 text-lg sm:text-xl font-bold group-hover:scale-110 transition-transform">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-orange-50 text-[#ea580c] flex items-center justify-center mb-2 sm:mb-3 border border-orange-100 text-lg sm:text-xl font-bold group-hover:scale-110 transition-transform pointer-events-none">
                     +
                   </div>
-                  <h4 className="font-extrabold text-gray-900 text-xs sm:text-sm mb-0.5 sm:mb-1">
+                  <h4 className="font-extrabold text-gray-900 text-xs sm:text-sm mb-0.5 sm:mb-1 pointer-events-none">
                     Add Smartphone
                   </h4>
-                  <p className="text-[10px] sm:text-xs text-gray-500 mb-2 sm:mb-3">
+                  <p className="text-[10px] sm:text-xs text-gray-500 mb-2 sm:mb-3 pointer-events-none">
                     Tap to select Slot {slotIdx + 1}
                   </p>
                   {/* Popular Quick Picks on Desktop */}
@@ -1155,35 +1207,51 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
                 </span>
               </div>
 
-              {/* Table Container */}
-              <div className="w-full border border-gray-200 rounded-2xl bg-white shadow-xs [overflow-x:clip]">
-                <table className="w-full text-left border-separate border-spacing-0 table-fixed">
-                  {/* Sticky Table Header */}
-                  <thead
-                    className={`sticky ${
-                      headerVisible ? "top-[56px] sm:top-[64px]" : "top-0"
-                    } z-30 bg-white shadow-xs transition-[top] duration-200`}
+              {/* Sentinel marks where the phone bar naturally sits — used for mobile fixed pinning */}
+              <div ref={phoneBarSentinelRef} className="h-0 w-full" aria-hidden="true" />
+
+              {/* Table Container — overflow visible so sticky/fixed phone bar can pin */}
+              <div className="w-full border border-gray-200 rounded-2xl bg-white shadow-xs overflow-visible">
+                {/* Keep card height stable when the bar switches to position:fixed on mobile */}
+                {!isDesktop && isPhoneBarPinned && phoneBarHeight > 0 && (
+                  <div style={{ height: phoneBarHeight }} aria-hidden="true" />
+                )}
+
+                {/* Phone names bar: sticky on desktop, fixed when pinned on mobile */}
+                <div
+                  ref={phoneBarRef}
+                  className={`z-40 bg-white border-b-2 border-gray-200 shadow-xs transition-[top] duration-200 ${
+                    !isDesktop && isPhoneBarPinned
+                      ? "fixed inset-x-0 border-t border-gray-200"
+                      : "sticky top-0 rounded-t-2xl"
+                  }`}
+                  style={{ top: stickyTop }}
+                >
+                  <div
+                    className={`mx-auto w-full ${
+                      !isDesktop && isPhoneBarPinned ? "max-w-7xl px-3 sm:px-6" : ""
+                    }`}
                   >
-                    <tr>
+                    <div
+                      className={`grid w-full bg-white ${
+                        !isDesktop && isPhoneBarPinned
+                          ? "border border-gray-200 rounded-xl overflow-hidden shadow-xs"
+                          : ""
+                      } ${isDesktop ? "grid-cols-[170px_repeat(3,minmax(0,1fr))]" : "grid-cols-2"}`}
+                    >
                       {isDesktop && (
-                        <th
-                          className={`py-2.5 sm:py-3 px-2 sm:px-3.5 font-bold text-xs uppercase tracking-wider text-gray-500 w-[170px] min-w-[170px] align-middle sticky ${
-                            headerVisible ? "top-[56px] sm:top-[64px]" : "top-0"
-                          } z-30 bg-gray-50 border-r border-b-2 border-gray-200 transition-[top] duration-200`}
-                        >
+                        <div className="py-2.5 sm:py-3 px-2 sm:px-3.5 font-bold text-xs uppercase tracking-wider text-gray-500 bg-gray-50 border-r border-gray-200 flex items-center">
                           Specs
-                        </th>
+                        </div>
                       )}
                       {visibleSlotIndices.map((slotIdx, colIdx) => {
                         const phone = slots[slotIdx];
                         return (
-                          <th
+                          <div
                             key={slotIdx}
-                            className={`py-2 sm:py-3 px-2 sm:px-4 align-middle bg-white sticky ${
-                              headerVisible ? "top-[56px] sm:top-[64px]" : "top-0"
-                            } z-30 border-b-2 border-gray-200 transition-[top] duration-200 ${
-                              isDesktop ? "w-1/3" : "w-1/2"
-                            } ${colIdx > 0 ? "border-l border-gray-200" : ""}`}
+                            className={`py-2 sm:py-3 px-2 sm:px-4 bg-white min-w-0 ${
+                              colIdx > 0 ? "border-l border-gray-200" : ""
+                            }`}
                           >
                             <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                               <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
@@ -1201,7 +1269,8 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
                                         {phone.model}
                                       </div>
                                       <div className="text-[10px] sm:text-[11px] font-bold text-[#ea580c] whitespace-nowrap">
-                                        {(phone.lowest_verified_price ?? phone.price_pkr ?? 0) > 0 && phone.status !== "Discontinued"
+                                        {(phone.lowest_verified_price ?? phone.price_pkr ?? 0) > 0 &&
+                                        phone.status !== "Discontinued"
                                           ? formatPKR(phone.lowest_verified_price ?? phone.price_pkr!)
                                           : "Price N/A"}
                                       </div>
@@ -1211,12 +1280,8 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      if (!isDesktop) {
-                                        setMobileSearchSlot(slotIdx);
-                                        setMobileSearchQuery("");
-                                      } else {
-                                        setActiveSlotSearch(slotIdx);
-                                      }
+                                      setMobileSearchSlot(slotIdx);
+                                      setMobileSearchQuery("");
                                     }}
                                     className="text-[10px] sm:text-xs font-semibold text-[#ea580c] hover:underline whitespace-nowrap"
                                   >
@@ -1235,12 +1300,14 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
                                 </button>
                               )}
                             </div>
-                          </th>
+                          </div>
                         );
                       })}
-                    </tr>
-                  </thead>
+                    </div>
+                  </div>
+                </div>
 
+                <table className="w-full text-left border-separate border-spacing-0 table-fixed">
                   {/* Table Body: Grouped Categories & Rows */}
                   <tbody className="divide-y divide-gray-100">
                     {SPEC_SECTIONS.map((section, sIdx) => {
@@ -1325,13 +1392,13 @@ export function CompareClient({ initialPhones, initialCompareSlugs }: CompareCli
                                       return (
                                         <td
                                           key={slotIdx}
-                                          className={`w-1/2 py-2 px-2.5 text-[11px] text-gray-900 align-middle text-center ${
+                                          className={`w-1/2 min-w-0 py-2 px-1.5 sm:px-2.5 text-[11px] text-gray-900 align-middle text-center overflow-hidden ${
                                             colIdx > 0 ? "border-l border-gray-200" : ""
                                           } ${isDifferent && highlightDiff ? "bg-orange-50/15" : ""}`}
                                         >
                                           {phone ? (
-                                            <div className="flex flex-col items-center justify-center gap-0.5 max-w-full">
-                                              <div className="leading-snug break-words max-w-full">
+                                            <div className="flex flex-col items-center justify-center gap-0.5 max-w-full min-w-0">
+                                              <div className="leading-snug break-words max-w-full min-w-0 overflow-hidden">
                                                 {row.getValue(phone)}
                                               </div>
                                               {advantage && (
