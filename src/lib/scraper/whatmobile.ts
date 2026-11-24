@@ -92,6 +92,7 @@ export const WHATMOBILE_URL_MAP: Record<string, string> = {
   "tecno-camon-30-pro-5g": "/Tecno_Camon-30-Pro",
   "realme-12-pro-plus-5g": "/Realme_12-Pro-Plus",
   "vivo-v30-5g": "/Vivo_V30",
+  "vivo-v80": "/Vivo_V80",
   "sparx-edge-20-pro": "/Sparx_Edge-20-Pro",
   "infinix-smart-8": "/Infinix_Smart-8",
   "infinix-note-40": "/Infinix_Note-40",
