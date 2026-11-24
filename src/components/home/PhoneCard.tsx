@@ -145,10 +145,7 @@ export function PhoneCard({ phone, isCompared, toggleCompare }: { phone: Phone; 
       <Link 
         href={productUrl} 
         className="card-top" 
-<<<<<<< HEAD
-=======
         onClick={trackSearchClick}
->>>>>>> 05e5a840a2b6413a246d7704f57a8f3c73f89062
         style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
         title={`View details for ${phone.brand} ${phone.model}`}
       >

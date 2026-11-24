@@ -5085,12 +5085,6 @@ body.modal-open > *:not(.modal-backdrop) {
 }
 
 /* ==========================================================================
-<<<<<<< HEAD
-   MOBILE PHONE GRID — final override (must stay last)
-   Forces 2 columns on phone viewports used by iPhone / Galaxy A-series.
-   ========================================================================== */
-@media (max-width: 1024px) {
-=======
    MOBILE CATALOG WIDTH + 2-COL GRID — final override (must stay last)
    ========================================================================== */
 @media (max-width: 1024px) {
@@ -5101,23 +5095,16 @@ body.modal-open > *:not(.modal-backdrop) {
     overflow-x: clip;
   }
 
->>>>>>> 05e5a840a2b6413a246d7704f57a8f3c73f89062
   .phones-grid,
   .products-section .phones-grid,
   #products-section .phones-grid,
   #phones-section .phones-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-<<<<<<< HEAD
-    gap: 0.6rem !important;
-    width: 100% !important;
-    max-width: 100% !important;
-=======
     gap: 0.55rem !important;
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
->>>>>>> 05e5a840a2b6413a246d7704f57a8f3c73f89062
   }
 
   .phones-grid > *,
@@ -5125,8 +5112,6 @@ body.modal-open > *:not(.modal-backdrop) {
     min-width: 0 !important;
     max-width: 100% !important;
   }
-<<<<<<< HEAD
-=======
 
   .app-layout,
   .products-section,
@@ -5158,6 +5143,5 @@ body.modal-open > *:not(.modal-backdrop) {
   .quick-pill {
     flex: 0 0 auto;
   }
->>>>>>> 05e5a840a2b6413a246d7704f57a8f3c73f89062
 }
 
