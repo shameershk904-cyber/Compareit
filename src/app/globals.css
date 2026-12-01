@@ -1145,17 +1145,31 @@ html.mobile-nav-open body {
     width: 100%;
   }
   .advisor-banner-ad {
+    display: block;
+    flex: none;
     width: 100%;
     max-width: 100%;
-    max-height: 180px;
+    height: auto;
+    max-height: 220px;
     overflow: hidden;
     border-radius: 16px;
   }
   .banner-placeholder {
-    max-height: 180px;
+    height: auto;
+    max-height: 220px;
   }
   .banner-image {
-    max-height: 180px;
+    height: auto;
+    max-height: 220px;
+    object-position: center;
+  }
+  .advisor-banner-ad picture,
+  .advisor-banner-ad img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 220px;
+    object-fit: cover;
     object-position: center;
   }
 }
@@ -1204,10 +1218,6 @@ html.mobile-nav-open body {
 @media (max-width: 768px) {
   .advisor-section {
     padding: 0.65rem 0 0.4rem;
-  }
-
-  .advisor-banner-ad {
-    display: none !important;
   }
 
   .advisor-card-compact {
@@ -4384,11 +4394,15 @@ body.modal-open > *:not(.modal-backdrop) {
     gap: 0.75rem;
   }
   .advisor-banner-ad {
-    max-height: 120px;
+    display: block;
+    height: auto;
+    max-height: 220px;
   }
   .banner-placeholder,
-  .banner-image {
-    max-height: 120px;
+  .banner-image,
+  .advisor-banner-ad img {
+    height: auto;
+    max-height: 220px;
   }
   .advisor-desc-inline {
     display: none;
@@ -4472,7 +4486,16 @@ body.modal-open > *:not(.modal-backdrop) {
     justify-content: center;
   }
   .advisor-banner-ad {
-    display: none;
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 220px;
+  }
+  .banner-placeholder,
+  .banner-image,
+  .advisor-banner-ad img {
+    height: auto;
+    max-height: 220px;
   }
   /* Dense 2-column catalog on phones */
   .phones-grid {

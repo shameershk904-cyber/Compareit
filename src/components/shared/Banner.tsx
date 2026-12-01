@@ -87,17 +87,17 @@ export function Banner({
   const isCompact = placement === "TOP_BAR" || placement === "POPUP";
 
   const imgClass = isSidebar
-    ? "w-full h-full object-cover min-h-[200px] max-h-[180px] md:max-h-none"
+    ? "block w-full h-full object-cover object-center"
     : isCompact
-      ? "w-full h-auto object-cover max-h-28 sm:max-h-36"
-      : "w-full h-auto object-cover max-h-56 sm:max-h-72";
+      ? "block w-full h-auto object-cover max-h-28 sm:max-h-36"
+      : "block w-full h-auto object-cover max-h-56 sm:max-h-72";
 
   const shellClass = `block relative w-full overflow-hidden shadow-lg border border-slate-200 dark:border-slate-800 ${
     isSidebar ? "h-full rounded-[16px]" : "rounded-2xl"
   } ${clickable ? "hover:opacity-95 transition-opacity cursor-pointer" : "cursor-default"}`;
 
   const media = (
-    <picture>
+    <picture className={isSidebar ? "block w-full h-full" : "block w-full"}>
       {banner?.mobileImage && (
         <source media="(max-width: 640px)" srcSet={banner.mobileImage} />
       )}
